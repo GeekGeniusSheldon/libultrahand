@@ -9666,78 +9666,89 @@ namespace tsl {
         inline bool dynamicLogoOn() { return ult::useDynamicLogo && !ult::useUniformLogo; }
 
         //#if IS_LAUNCHER_DIRECTIVE
-        // Simple utility function to draw the dynamic "Ultra" part of the logo
-        inline s32 drawDynamicUltraText(gfx::Renderer* renderer, s32 startX, s32 y, u32 fontSize, 
+        // UTF-8-aware logo drawing. Iterate by Unicode code point, not by UTF-8 byte.
+        inline s32 drawDynamicUltraText(gfx::Renderer* renderer, s32 startX, s32 y, u32 fontSize,
                                        const tsl::Color& staticColor, bool useNotificationMethod = false) {
             static constexpr double cycleDuration = 2.0;
             s32 currentX = startX;
-            
+            const std::string& logoText = ult::SPLIT_PROJECT_NAME_1;
+
             if (dynamicLogoOn()) {
                 const u64 currentTime_ns = ult::nowNs();
                 const double currentTimeCount = static_cast<double>(currentTime_ns) / 1000000000.0;
                 const double timeBase = std::fmod(currentTimeCount, cycleDuration);
                 const double waveScale = 2.0 * ult::_M_PI / cycleDuration;
                 static constexpr double phaseShift = ult::_M_PI / 2.0;
-                
+
                 float countOffset = 0;
-                for (const char letter : ult::SPLIT_PROJECT_NAME_1) {
+                auto it = logoText.cbegin();
+                const auto itEnd = logoText.cend();
+                while (it != itEnd) {
+                    u32 codepoint = 0;
+                    const ssize_t codepointWidth = decode_utf8(
+                        &codepoint, reinterpret_cast<const u8*>(&(*it)));
+                    if (codepointWidth <= 0) break;
+
+                    const std::string character(it, it + codepointWidth);
                     const double wavePhase = waveScale * (timeBase + static_cast<double>(countOffset));
                     const double rawProgress = ult::cos(wavePhase - phaseShift);
-                    
                     const double normalizedProgress = (rawProgress + 1.0) * 0.5;
                     const double smoothedProgress = normalizedProgress * normalizedProgress * (3.0 - 2.0 * normalizedProgress);
                     const double ultraSmoothProgress = smoothedProgress * smoothedProgress * (3.0 - 2.0 * smoothedProgress);
-                    
                     const double blend = std::max(0.0, std::min(1.0, ultraSmoothProgress));
+                    const tsl::Color highlightColor = lerpColor(dynamicLogoRGB2, dynamicLogoRGB1, blend);
 
-                    const tsl::Color _highlightColor = lerpColor(dynamicLogoRGB2, dynamicLogoRGB1, blend);
-                    
-                    const std::string letterStr(1, letter);
                     if (useNotificationMethod) {
-                        currentX += renderer->drawNotificationString(letterStr, false, currentX, y, fontSize, _highlightColor).first;
+                        currentX += renderer->drawNotificationString(character, false, currentX, y, fontSize, highlightColor).first;
                     } else {
-                        currentX += renderer->drawString(letterStr, false, currentX, y, fontSize, _highlightColor).first;
+                        currentX += renderer->drawString(character, false, currentX, y, fontSize, highlightColor).first;
                     }
+
+                    it += codepointWidth;
                     countOffset -= static_cast<float>(cycleDuration / 8.0);
                 }
             } else {
-                // Static rendering
-                for (const char letter : ult::SPLIT_PROJECT_NAME_1) {
-                    const std::string letterStr(1, letter);
-                    if (useNotificationMethod) {
-                        currentX += renderer->drawNotificationString(letterStr, false, currentX, y, fontSize, staticColor).first;
-                    } else {
-                        currentX += renderer->drawString(letterStr, false, currentX, y, fontSize, staticColor).first;
-                    }
+                // Static / uniform logo: pass the complete UTF-8 string to the renderer.
+                if (useNotificationMethod) {
+                    currentX += renderer->drawNotificationString(logoText, false, currentX, y, fontSize, staticColor).first;
+                } else {
+                    currentX += renderer->drawString(logoText, false, currentX, y, fontSize, staticColor).first;
                 }
             }
-            
+
             return currentX;
         }
-        
-        // Utility function to calculate width of the Ultra text (for notification centering)
+
+        // Measure the logo in Unicode code points so notification alignment matches rendering.
         static s32 calculateUltraTextWidth(gfx::Renderer* renderer, u32 fontSize, bool useNotificationMethod = false) {
+            const std::string& logoText = ult::SPLIT_PROJECT_NAME_1;
             s32 totalWidth = 0;
-            
+
             if (dynamicLogoOn()) {
-                // Calculate width by measuring each character for dynamic rendering
-                for (const char letter : ult::SPLIT_PROJECT_NAME_1) {
-                    const std::string letterStr(1, letter);
+                auto it = logoText.cbegin();
+                const auto itEnd = logoText.cend();
+                while (it != itEnd) {
+                    u32 codepoint = 0;
+                    const ssize_t codepointWidth = decode_utf8(
+                        &codepoint, reinterpret_cast<const u8*>(&(*it)));
+                    if (codepointWidth <= 0) break;
+
+                    const std::string character(it, it + codepointWidth);
                     if (useNotificationMethod) {
-                        totalWidth += renderer->getNotificationTextDimensions(letterStr, false, fontSize).first;
+                        totalWidth += renderer->getNotificationTextDimensions(character, false, fontSize).first;
                     } else {
-                        totalWidth += renderer->getTextDimensions(letterStr, false, fontSize).first;
+                        totalWidth += renderer->getTextDimensions(character, false, fontSize).first;
                     }
+                    it += codepointWidth;
                 }
             } else {
-                // Static rendering - measure the whole string at once
                 if (useNotificationMethod) {
-                    totalWidth = renderer->getNotificationTextDimensions(ult::SPLIT_PROJECT_NAME_1, false, fontSize).first;
+                    totalWidth = renderer->getNotificationTextDimensions(logoText, false, fontSize).first;
                 } else {
-                    totalWidth = renderer->getTextDimensions(ult::SPLIT_PROJECT_NAME_1, false, fontSize).first;
+                    totalWidth = renderer->getTextDimensions(logoText, false, fontSize).first;
                 }
             }
-            
+
             return totalWidth;
         }
 
@@ -9865,14 +9876,7 @@ namespace tsl {
                     gfx::Renderer::s_glyphOutline = true;
                     const bool textBorderWas = gfx::Renderer::s_textBorder;
                     gfx::Renderer::s_textBorder = false;
-                    if (dynamicLogoOn()) {
-                        x = drawDynamicUltraText(renderer, x, y + offset, fontSize, logoColor1, false);
-                    } else {
-                        for (const char letter : ult::SPLIT_PROJECT_NAME_1) {
-                            const std::string letterStr(1, letter);
-                            x += renderer->drawString(letterStr, false, x, y + offset, fontSize, logoColor1).first;
-                        }
-                    }
+                    x = drawDynamicUltraText(renderer, x, y + offset, fontSize, logoColor1, false);
                     renderer->drawString(ult::SPLIT_PROJECT_NAME_2, false, x, y + offset, fontSize, ult::useUniformLogo ? logoColor1 : logoColor2);
                     gfx::Renderer::s_glyphOutline = false;
                     gfx::Renderer::s_textBorder = textBorderWas;
