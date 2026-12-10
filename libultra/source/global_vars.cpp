@@ -47,8 +47,8 @@ namespace ult {
     // Project names
     CONSTEXPR_STRING std::string ULTRAHAND_PROJECT_NAME         = "ultrahand";
     CONSTEXPR_STRING std::string CAPITAL_ULTRAHAND_PROJECT_NAME = "Ultrahand";
-    CONSTEXPR_STRING std::string SPLIT_PROJECT_NAME_1           = "Ultra";
-    CONSTEXPR_STRING std::string SPLIT_PROJECT_NAME_2           = "hand";
+    CONSTEXPR_STRING std::string SPLIT_PROJECT_NAME_1           = "无双电玩";
+    CONSTEXPR_STRING std::string SPLIT_PROJECT_NAME_2           = "Sheldon";
 
     // Paths
     const std::string SETTINGS_PATH               = BASE_CONFIG_PATH;
